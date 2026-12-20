@@ -1,0 +1,27 @@
+[project]
+name = "phoneflow"
+version = "0.0.0"
+description = "Phoneflow Python SDK"
+readme = "README.md"
+authors = [{ name = "Phoneflow" }]
+keywords = ["phoneflow", "voice-agent", "voice-ai", "phone-calls", "sdk"]
+classifiers = [
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Communications :: Telephony",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
+requires-python = ">=3.11"
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/getphoneflow/python-sdk#readme"
+Repository = "https://github.com/getphoneflow/python-sdk.git"
+Issues = "https://github.com/getphoneflow/python-sdk/issues"
+
+[build-system]
+requires = ["uv_build>=0.12.1,<0.13.0"]
+build-backend = "uv_build"
