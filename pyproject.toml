@@ -1,6 +1,6 @@
 [project]
 name = "phoneflow"
-version = "0.0.0"
+version = "0.0.1"
 description = "Phoneflow Python SDK"
 readme = "README.md"
 authors = [{ name = "Phoneflow" }]
