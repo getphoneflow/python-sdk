@@ -4,6 +4,8 @@ version = "0.0.0"
 description = "Phoneflow Python SDK"
 readme = "README.md"
 authors = [{ name = "Phoneflow" }]
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 keywords = ["phoneflow", "voice-agent", "voice-ai", "phone-calls", "sdk"]
 classifiers = [
     "Intended Audience :: Developers",
