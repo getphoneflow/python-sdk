@@ -1,0 +1,3 @@
+literal_enums: true
+content_type_overrides:
+  audio/mp4: application/octet-stream

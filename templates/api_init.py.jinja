@@ -1,0 +1,155 @@
+"""Phoneflow API clients, with one method per operation."""
+
+import datetime
+from types import TracebackType
+from typing import Any
+from uuid import UUID
+
+import httpx2
+
+from ..client import AuthenticatedClient
+from ..models import *
+from ..types import UNSET, File, Unset
+{% for tag, collection in endpoint_collections_by_tag.items() %}
+{% set names = [] %}
+{% for endpoint in collection.endpoints %}
+{% set _ = names.append(python_identifier(endpoint.name)) %}
+{% endfor %}
+from .{{ tag }} import {{ names | join(", ") }}
+{% endfor %}
+
+{% macro return_type(endpoint) -%}
+{%- set types = [] -%}
+{%- for response in endpoint.responses -%}
+{%- if response.status_code.range and response.status_code.range[0] // 100 == 2 -%}
+{%- set _ = types.append(response.prop.get_type_string() | as_unembedded_code) -%}
+{%- endif -%}
+{%- endfor -%}
+{{ types | unique | join(" | ") if types else "None" }}
+{%- endmacro %}
+
+{% macro method(endpoint, is_async) %}
+{% set name = python_identifier(endpoint.name) %}
+{% set body = endpoint.bodies[0].prop if endpoint.bodies | length == 1 %}
+{#- A model body is flattened into keyword arguments, one per field #}
+{% set fields = body.required_properties + body.optional_properties if body and body.class_info is defined else [] %}
+{% set params = ["self"] %}
+{% set args = [name] %}
+{% for parameter in endpoint.path_parameters %}
+{% set _ = params.append(parameter.to_string() | as_unembedded_code) %}
+{% endfor %}
+{% if endpoint.bodies or endpoint.query_parameters %}
+{% set _ = params.append("*") %}
+{% endif %}
+{% for field in fields %}
+{% set _ = params.append(field.to_string() | as_unembedded_code) %}
+{% endfor %}
+{% if body and not fields %}
+{% set _ = params.append("body: " ~ (body.get_type_string() | as_unembedded_code)) %}
+{% endif %}
+{% for parameter in endpoint.query_parameters %}
+{% set _ = params.append(parameter.to_string() | as_unembedded_code) %}
+{% endfor %}
+{% for parameter in endpoint.path_parameters + endpoint.query_parameters %}
+{% set _ = args.append(parameter.python_name ~ "=" ~ parameter.python_name) %}
+{% endfor %}
+{% if fields %}
+{% set field_args = [] %}
+{% for field in fields %}
+{% set _ = field_args.append(field.python_name ~ "=" ~ field.python_name) %}
+{% endfor %}
+{% set _ = args.append("body=" ~ body.class_info.name ~ "(" ~ field_args | join(", ") ~ ")") %}
+{% elif body %}
+{% set _ = args.append("body=body") %}
+{% endif %}
+{{ "async " if is_async }}def {{ name }}({{ params | join(", ") }}) -> {{ return_type(endpoint) }}:
+    """{{ endpoint.summary | safe_for_docstring }}
+{% if endpoint.description %}
+
+    {{ endpoint.description | safe_for_docstring | wordwrap(72) | indent(4) }}
+{% endif %}
+    """
+    return {{ "await " if is_async }}self._request({{ args | join(", ") }})
+
+{% endmacro %}
+
+class PhoneflowError(Exception):
+    """An error response from the Phoneflow API."""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+def _parse(
+    client: AuthenticatedClient, operation: Any, response: httpx2.Response
+) -> Any:
+    # Raise before the generated parser runs: it rejects error messages that
+    # the spec does not list.
+    if response.is_error:
+        try:
+            message = response.json()["error"]
+        except (ValueError, KeyError, TypeError):
+            message = response.reason_phrase
+        raise PhoneflowError(response.status_code, message)
+    return operation._parse_response(client=client, response=response)
+
+
+class PhoneflowClient:
+    def __init__(self, client: AuthenticatedClient) -> None:
+        self._client = client
+
+    def _request(self, operation: Any, **kwargs: Any) -> Any:
+        request = operation._get_kwargs(**kwargs)
+        response = self._client.get_httpx_client().request(**request)
+        return _parse(self._client, operation, response)
+
+    def close(self) -> None:
+        self._client.get_httpx_client().close()
+
+    def __enter__(self) -> "PhoneflowClient":
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
+
+{% for collection in endpoint_collections_by_tag.values() %}
+{% for endpoint in collection.endpoints %}
+    {{ method(endpoint, False) | indent(4) }}
+{% endfor %}
+{% endfor %}
+
+class AsyncPhoneflowClient:
+    def __init__(self, client: AuthenticatedClient) -> None:
+        self._client = client
+
+    async def _request(self, operation: Any, **kwargs: Any) -> Any:
+        request = operation._get_kwargs(**kwargs)
+        response = await self._client.get_async_httpx_client().request(**request)
+        return _parse(self._client, operation, response)
+
+    async def close(self) -> None:
+        await self._client.get_async_httpx_client().aclose()
+
+    async def __aenter__(self) -> "AsyncPhoneflowClient":
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        await self.close()
+
+{% for collection in endpoint_collections_by_tag.values() %}
+{% for endpoint in collection.endpoints %}
+    {{ method(endpoint, True) | indent(4) }}
+{% endfor %}
+{% endfor %}
